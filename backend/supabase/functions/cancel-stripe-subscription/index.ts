@@ -1,4 +1,4 @@
-import Stripe from 'npm:stripe@16.12.0';
+import Stripe from 'https://esm.sh/stripe@16.12.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -8,14 +8,14 @@ const corsHeaders = {
     'Access-Control-Max-Age': '86400',
 };
 
-function jsonResponse(body: Record<string, unknown>, status = 200) {
+function jsonResponse(body, status = 200) {
     return new Response(JSON.stringify(body), {
         status,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
 }
 
-async function markCancelled(supabase: ReturnType<typeof createClient>, subscriptionId: string) {
+async function markCancelled(supabase, subscriptionId) {
     const primaryResponse = await supabase
         .from('subscriptions')
         .update({ status: 'cancelled', payment_status: 'cancelled' })
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
         const stripeSecretKey = Deno.env.get('STRIPE_SECRET_KEY');
 
         if (!supabaseUrl || !supabaseServiceRoleKey || !stripeSecretKey) {
-            throw new Error('Missing required environment variables for Stripe cancellation');
+            return jsonResponse({ error: 'Missing required environment variables for Stripe cancellation' }, 500);
         }
 
         const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
@@ -97,6 +97,7 @@ Deno.serve(async (req) => {
 
         return jsonResponse({ subscription: data });
     } catch (error) {
-        return jsonResponse({ error: error instanceof Error ? error.message : 'Unexpected error' }, 500);
+        console.error('cancel-stripe-subscription error:', error);
+        return jsonResponse({ error: error.message || 'Unexpected error' }, 500);
     }
 });

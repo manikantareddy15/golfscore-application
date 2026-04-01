@@ -1,7 +1,3 @@
-// Supabase Edge Function: run-draw
-// This function generates a draw, matches scores, calculates prizes, and stores results.
-// Deploy with: supabase functions deploy run-draw
-
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -10,7 +6,6 @@ const corsHeaders = {
 };
 
 Deno.serve(async (req) => {
-    // Handle CORS preflight
     if (req.method === 'OPTIONS') {
         return new Response('ok', { headers: corsHeaders });
     }
@@ -25,7 +20,6 @@ Deno.serve(async (req) => {
 
         const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-        // Verify the caller is an admin
         const authHeader = req.headers.get('Authorization');
         if (!authHeader) {
             return new Response(JSON.stringify({ error: 'Unauthorized' }), {
@@ -44,7 +38,6 @@ Deno.serve(async (req) => {
             });
         }
 
-        // Check admin role
         const { data: profile } = await supabase
             .from('users')
             .select('role')
@@ -58,7 +51,7 @@ Deno.serve(async (req) => {
             });
         }
 
-        // ----- STEP 1: Generate 5 unique random numbers (1-45) -----
+        // Generate 5 unique random numbers (1-45)
         const drawNumbers = [];
         while (drawNumbers.length < 5) {
             const n = Math.floor(Math.random() * 45) + 1;
@@ -66,7 +59,7 @@ Deno.serve(async (req) => {
         }
         drawNumbers.sort((a, b) => a - b);
 
-        // ----- STEP 2: Calculate total prize pool -----
+        // Calculate total prize pool
         const { data: activeSubs } = await supabase
             .from('subscriptions')
             .select('amount, user_id')
@@ -77,7 +70,6 @@ Deno.serve(async (req) => {
             0
         );
 
-        // Get rollover from last published draw
         const { data: lastDraw } = await supabase
             .from('draws')
             .select('rollover_amount')
@@ -89,7 +81,7 @@ Deno.serve(async (req) => {
         const rollover = Number(lastDraw?.rollover_amount || 0);
         const totalPool = totalFromSubs + rollover;
 
-        // ----- STEP 3: Create the draw record -----
+        // Create the draw record
         const { data: draw, error: drawInsertError } = await supabase
             .from('draws')
             .insert({
@@ -104,10 +96,10 @@ Deno.serve(async (req) => {
 
         if (drawInsertError) throw drawInsertError;
 
-        // ----- STEP 4: Get unique active user IDs -----
+        // Get unique active user IDs
         const userIds = [...new Set((activeSubs || []).map((s) => s.user_id))];
 
-        // ----- STEP 5: Match scores for each user -----
+        // Match scores for each user
         const drawResults = [];
         const winnersList = [];
 
@@ -128,7 +120,6 @@ Deno.serve(async (req) => {
                 match_count: matchCount,
             });
 
-            // Determine winner tier
             if (matchCount >= 3) {
                 let matchType;
                 if (matchCount === 5) matchType = '5-match';
@@ -144,7 +135,6 @@ Deno.serve(async (req) => {
             }
         }
 
-        // Insert draw results
         if (drawResults.length > 0) {
             const { error: resultsError } = await supabase
                 .from('draw_results')
@@ -152,7 +142,7 @@ Deno.serve(async (req) => {
             if (resultsError) throw resultsError;
         }
 
-        // ----- STEP 6: Calculate prize distribution -----
+        // Calculate prize distribution
         const tiers = {
             '5-match': 0.40,
             '4-match': 0.35,
@@ -171,12 +161,10 @@ Deno.serve(async (req) => {
                     w.prize_amount = prizeEach;
                 });
             } else if (matchType === '5-match') {
-                // 5-match jackpot rolls over if no winners
                 newRollover = tierPool;
             }
         }
 
-        // Insert winners
         if (winnersList.length > 0) {
             const { error: winnersError } = await supabase
                 .from('winners')
@@ -184,13 +172,11 @@ Deno.serve(async (req) => {
             if (winnersError) throw winnersError;
         }
 
-        // Update draw with rollover
         await supabase
             .from('draws')
             .update({ rollover_amount: newRollover })
             .eq('id', draw.id);
 
-        // ----- RESPONSE -----
         return new Response(
             JSON.stringify({
                 success: true,

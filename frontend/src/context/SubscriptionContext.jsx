@@ -22,12 +22,26 @@ export function SubscriptionProvider({ children }) {
             throw new Error('Your session has expired. Please log in again.');
         }
 
-        return supabase.functions.invoke(name, {
+        const { data, error } = await supabase.functions.invoke(name, {
             body,
             headers: {
                 Authorization: `Bearer ${session.access_token}`,
             },
         });
+
+        if (error) {
+            // Extract meaningful message from FunctionsHttpError
+            let message = error.message || 'Edge function error';
+            if (error.context && typeof error.context.json === 'function') {
+                try {
+                    const body = await error.context.json();
+                    if (body?.error) message = body.error;
+                } catch (_) { /* ignore parse errors */ }
+            }
+            throw new Error(message);
+        }
+
+        return { data, error: null };
     }
 
     useEffect(() => {

@@ -1,4 +1,4 @@
-import Stripe from 'npm:stripe@16.12.0';
+import Stripe from 'https://esm.sh/stripe@16.12.0?target=deno';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -8,7 +8,7 @@ const corsHeaders = {
     'Access-Control-Max-Age': '86400',
 };
 
-function jsonResponse(body: Record<string, unknown>, status = 200) {
+function jsonResponse(body, status = 200) {
     return new Response(JSON.stringify(body), {
         status,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
         const yearlyPriceId = Deno.env.get('STRIPE_YEARLY_PRICE_ID');
 
         if (!supabaseUrl || !supabaseServiceRoleKey || !stripeSecretKey) {
-            throw new Error('Missing required environment variables for Stripe checkout');
+            return jsonResponse({ error: 'Missing required environment variables for Stripe checkout' }, 500);
         }
 
         const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
@@ -68,6 +68,7 @@ Deno.serve(async (req) => {
 
         return jsonResponse({ url: session.url, sessionId: session.id });
     } catch (error) {
-        return jsonResponse({ error: error instanceof Error ? error.message : 'Unexpected error' }, 500);
+        console.error('create-checkout-session error:', error);
+        return jsonResponse({ error: error.message || 'Unexpected error' }, 500);
     }
 });
